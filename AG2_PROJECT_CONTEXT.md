@@ -543,3 +543,36 @@ TypedDict 进阶代码设计及静态类型检查仍保留为待完成专项练�
 - 官方 Feedback Loop 示例：https://github.com/ag2ai/ag2/blob/v1.3.4/website/docs/user-guide/network/pattern_cookbook/feedback_loop.mdx
 - Workflow helper：`set_context(channel, key, value)`，源码：https://github.com/ag2ai/ag2/blob/v1.3.4/ag2/network/workflow_helpers.py
 
+
+
+### 12.12 Network Workflow 初始化验证通过（2026-12-04）
+
+**本次已确认的仓库代码：**
+- `agents/reviewer_agent.py`：创建 Reviewer Agent，并将 `submit_review` 注册到其 `tools`。
+- `tools/reviewer_tools.py`：审核工具使用 `ChannelInject` 接收当前 Workflow Channel，并通过 `set_context()` 写入 `review_status` 与 `review_feedback`。
+- `workflows/first_multi_agent.py`：定义 `TransitionGraph`，初始发言者使用启动 Agent 的 `agent_id`；转移规则包括 Starter → Writer、Writer → Reviewer、APPROVED → 终止、REJECTED → Writer；设置 `max_turns=10`。
+- `main_review_workflow.py`：创建 WorkflowStarter、Writer、Reviewer，打开 Hub，注册 Agent，构建 Graph，并创建 Workflow Channel。该入口与原有 `main.py` 分离，不覆盖原 Agent-as-Tool 流程。
+
+**用户实际运行结果（2026-12-04）：**
+- [x] 用户已在 AG2 1.3.4 虚拟环境运行 `main_review_workflow.py`，程序正常退出，退出代码为 0。
+- [x] 三个 Agent 均成功注册，控制台分别输出 Starter、Writer、Reviewer 的 `agent_id`。
+- [x] `starter.open(type="workflow", target=[writer.agent_id, reviewer.agent_id], knobs={"graph": graph.to_dict()})` 成功创建 Workflow Channel。
+- [x] Channel 初始状态输出为 `ChannelState.ACTIVE`。
+- [x] 用户已确认修正异步注册调用：`await hub.register(agent)`。未使用 `await` 时会得到 coroutine 对象，访问 `agent_id` 会触发 `AttributeError`，并产生 coroutine never awaited 警告。
+- [x] 用户反馈修正后代码已提交 GitHub。
+
+**本次验证范围：**
+- 已验证 Hub 初始化、三个 Agent 注册、AgentClient ID 获取、TransitionGraph 构建调用及 Workflow Channel 创建。
+- 当前入口在初始化检查后主动执行 `channel.close(reason="setup_check")`，随后关闭 Hub；因此本次没有向 Channel 发送任务。
+- **尚未验证** Writer/Reviewer 的模型执行、`ChannelInject` 实际注入、`submit_review` 写入 Context、`ContextEquals` 路由、REJECTED 返工及 APPROVED 终止。不得把 Channel 创建成功描述为审核返工闭环已完成。
+
+**代码可读性待整理（非当前运行故障）：**
+- `create_review_graph(coordinator, writer, reviewer)` 的第一个参数实际传入的是 WorkflowStarter 的 AgentClient。后续可将形参名 `coordinator` 改为 `starter`，同步更新注释，避免把独立启动 Agent 与业务 Coordinator 混淆。
+- 旧章节中的版本/目录状态属于历史记录；当前版本基准以本文件第 14 节的最新核验记录及用户本次实际运行环境为准。
+
+**下一步课程：真正启动 Workflow 并观察执行过程。**
+1. 先核对 AG2 1.3.4 的 Channel/Hub API，明确 `Channel.send()` 后任务如何被调度，以及怎样可靠判断 Workflow 已终止；不要发送后立即关闭 Hub。
+2. 由用户在 `main_review_workflow.py` 中加入一条明确的中国象棋软件开发任务，并发送给 Workflow。
+3. 先观察 Writer → Reviewer 的正常审核路径，核对 Reviewer 工具执行日志和 Context 状态。
+4. 再设计一次可控的拒绝场景，验证 Reviewer 写入 REJECTED 后是否返回 Writer；返工后再次进入 Reviewer。
+5. 最后验证 APPROVED 终止、状态重置与 `max_turns` 保护。
