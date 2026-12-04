@@ -576,3 +576,27 @@ TypedDict 进阶代码设计及静态类型检查仍保留为待完成专项练�
 3. 先观察 Writer → Reviewer 的正常审核路径，核对 Reviewer 工具执行日志和 Context 状态。
 4. 再设计一次可控的拒绝场景，验证 Reviewer 写入 REJECTED 后是否返回 Writer；返工后再次进入 Reviewer。
 5. 最后验证 APPROVED 终止、状态重置与 `max_turns` 保护。
+
+### 12.13 Network Workflow 首次真实任务执行成功（2026-12-04）
+
+**用户实际运行日志确认：**
+- [x] 在本地 AG2 1.3.4 虚拟环境运行修改后的 `main_review_workflow.py`，任务成功发送到 Workflow Channel。
+- [x] Writer 实际生成《中国象棋数字员工系统需求说明书》，包含 8 项核心功能、M1–M9 共 9 个功能模块、棋盘操作说明、FR/NFR、数据对象、验收要点及里程碑。
+- [x] Reviewer 实际执行 `submit_review`，日志输出 `[Reviewer] 审核状态=APPROVED`，并给出逐项审核理由。
+- [x] Workflow 收到正常终止结果：`结束原因: review_approved`。
+- [x] 执行记录通过 WAL 读取并打印，包含任务消息、Writer 的 `EV_PACKET` 执行结果和 Reviewer 的审核结果。
+- [x] 程序正常退出，退出代码为 0。
+
+**本次验证结论：**
+- 已验证真实任务发送、Writer 执行、Reviewer 工具调用、审核状态写入及 APPROVED 条件终止。
+- 结合 Reviewer 工具日志与 `review_approved` 终止原因，可以确认本次成功路径完成了 Context 更新并按审核结果路由到终止分支。
+- 本次仅验证 APPROVED 成功路径；**REJECTED → Writer 返工 → Reviewer 再审** 尚未通过真实运行验证。
+- 共享 Context 的审核状态在返工前是否需要重置、如何重置，以及返工计数与 `max_turns` 的配合，仍是下一阶段验证重点。
+- 用户本次运行所用的修改版入口代码尚未在当前 GitHub `main_review_workflow.py` 中体现；GitHub 文件仍保留初始化检查版本（创建 Channel 后执行 `channel.close(reason="setup_check")`）。本次仅同步学习进度记录，不声称运行代码已提交。
+
+**下一步教学：**
+1. 对照用户本地成功运行版与 GitHub 版本，确认本地修改并提交入口代码。
+2. 人为设计可控的审核拒绝条件，验证 Reviewer 写入 REJECTED 后是否转回 Writer。
+3. 验证返工后再次审核，重点检查旧 `review_status` 是否残留，以及是否需要在每轮审核前重置。
+4. 验证 APPROVED 后终止、返工次数限制与 `max_turns` 保护。
+5. 最后梳理 WAL 事件类型与 Workflow 生命周期。
