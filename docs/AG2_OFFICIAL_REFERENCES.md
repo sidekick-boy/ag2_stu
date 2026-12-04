@@ -171,3 +171,37 @@
 - [ ] 是否已将本次本地运行版 `main_review_workflow.py` 提交到 GitHub；当前仓库版本仍是初始化检查版，需用户提交后再核对。
 
 **下一步：** 先同步用户本地已验证的入口代码到仓库，再设计一轮可控的 REJECTED 返工测试。
+
+
+## 阶段：AG2 1.3.4 Network Workflow 失败与返工机制（资料已查阅，运行待验证）
+
+### 本次按固定 tag 查阅的官方资料
+
+| 文件 / API | 核验内容 | 官方 v1.3.4 链接 |
+|---|---|---|
+| `ag2/network/transitions.py`：`Transition`、`TransitionGraph`、`FromSpeaker`、`ContextEquals` | `Transition.priority` 数值越小越先检查；相同优先级按列表顺序检查；`ContextEquals.evaluate()` 读取 `state.context_vars.get(key)` | https://github.com/ag2ai/ag2/blob/v1.3.4/ag2/network/transitions.py |
+| `ag2/network/adapters/workflow.py`：`WorkflowAdapter.fold()`、`_select()`、`on_accepted()` | Context 更新进入 WorkflowState；实质消息折叠后根据图选择下一位 Agent；达到 `max_turns` 时以 `max_turns` 关闭 | https://github.com/ag2ai/ag2/blob/v1.3.4/ag2/network/adapters/workflow.py |
+| `ag2/network/workflow_helpers.py`：`set_context()`、`delete_context()` | helper 发送 `EV_CONTEXT_SET`，更新 Workflow 共享上下文 | https://github.com/ag2ai/ag2/blob/v1.3.4/ag2/network/workflow_helpers.py |
+| Workflow 文档 | 第一条匹配的 Transition 决定下一位发言者；Context 条件、转移顺序和终止路径 | https://github.com/ag2ai/ag2/blob/v1.3.4/website/docs/user-guide/network/workflow.mdx |
+| Feedback Loop 示例 | Writer/Reviewer 交替、审核反馈、批准标记与 `max_turns` 安全上限 | https://github.com/ag2ai/ag2/blob/v1.3.4/website/docs/user-guide/network/pattern_cookbook/feedback_loop.mdx |
+
+### 本次关键机制结论
+
+- `ContextEquals` 是状态条件，不是一次性触发器；状态持续存在时，后续每次转移判断仍可能匹配。
+- 同优先级规则按 Transition 列表顺序判断，第一个匹配项胜出。
+- 当前学习项目的 `workflows/first_multi_agent.py` 中，`FromSpeaker(writer.agent_id)` 排在 `ContextEquals(REJECTED)` 前面。因此 Reviewer 拒绝后进入 Writer；Writer 完成返工时，Writer 发言规则先匹配并重新交给 Reviewer，不会被旧 REJECTED 状态抢先路由。
+- `set_context()` 更新的状态不会自动清除；后续多轮扩展时，应根据状态生命周期设计覆盖或删除策略。
+- `max_turns=10` 是 Workflow 的轮数保护，不等同于“允许返工 10 次”；它限制的是整个 Workflow 的实质 Agent 轮次。
+- 上述结论来自 AG2 官方 v1.3.4 tag 源码与文档查阅；当前仅代表机制核对完成，不代表本项目 REJECTED 返工已运行验证。
+
+### 本阶段实践状态
+
+- [x] 查阅 AG2 v1.3.4 的 TransitionGraph / ContextEquals 源码。
+- [x] 查阅 WorkflowAdapter 的 fold 与转移处理逻辑。
+- [x] 核对官方 Feedback Loop 示例及 max_turns 终止保护。
+- [x] 对照当前项目图，确认现有 Transition 顺序对 Writer 返工路径的影响。
+- [ ] 用户亲自设置一次可控审核缺陷，触发真实 REJECTED。
+- [ ] 验证 REJECTED 后 Writer 收到审核意见并完成返工。
+- [ ] 验证返工结果再次进入 Reviewer，并最终 APPROVED 终止。
+- [ ] 检查 WAL 中的事件顺序和 Context 更新记录。
+- [ ] 根据运行结果更新 AG2_PROJECT_CONTEXT.md。
