@@ -35,13 +35,13 @@ async def main():
 
     try:
         # 5. 注册Agent
-        starter = hub.register(starter_agent)
-        writer = hub.register(writer_agent)
-        reviewer = hub.register(reviewer_agent)
+        starter = await hub.register(starter_agent)
+        writer = await hub.register(writer_agent)
+        reviewer = await hub.register(reviewer_agent)
 
         print("Agent 注册完成")
         print("Starter:", starter.agent_id)
-        print("Writer:", writer_agent.agent_id)
+        print("Writer:", writer.agent_id)
         print("Reviewer:", reviewer.agent_id)
 
         # 6. 创建转移图
@@ -55,7 +55,7 @@ async def main():
         print("\nWorkflow Channel 创建成功")
         print("Channel ID:", channel.channel_id)
         print("初始状态:", channel.state)
- 
+
         # 本步骤只验证注册和 Channel 创建。
         # 暂时不发送任务，下一步再启动实际协作。
         await channel.close(reason="setup_check")
