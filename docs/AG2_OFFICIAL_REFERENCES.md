@@ -105,3 +105,37 @@
 - [x] 用户在 AG2 1.3.4 虚拟环境执行 `python -c "from tools.reviewer_tools import submit_review; print(submit_review)"`，成功输出 `ag2.tools.final.function_tool.FunctionTool` 对象，无导入异常。
 - [x] 用户正确理解工具调用参数边界：大模型提供 `review_status` 与 `review_feedback`；`channel: ChannelInject` 由 AG2 在 Workflow 工具执行上下文注入。
 - [ ] 该导入检查仅验证模块加载和 `@tool` 包装，不代表 Channel 注入、`set_context()` 或条件转移已运行验证。
+
+
+## 阶段：AG2 1.3.4 Hub 注册与 Workflow Channel 初始化验证（2026-12-04）
+
+### 本阶段查阅的官方源码
+
+| 文件 / API | 本阶段核对内容 | 官方 v1.3.4 链接 |
+|---|---|---|
+| `ag2/network/hub/core.py`：`Hub.open()`、`Hub.register()` | Hub 创建与 Agent 注册；`register` 为异步调用，调用处必须使用 `await` | https://github.com/ag2ai/ag2/blob/v1.3.4/ag2/network/hub/core.py |
+| `ag2/network/client/agent_client.py`：`AgentClient.open()` | 注册后得到 AgentClient；通过 `open(type="workflow", target=..., knobs=...)` 创建 Channel | https://github.com/ag2ai/ag2/blob/v1.3.4/ag2/network/client/agent_client.py |
+| `ag2/network/client/channel.py`：`Channel.send()`、`Channel.close()`、`Channel.is_terminal()` | Channel 消息发送、关闭及终止状态检查；后续端到端运行需据此设计等待与清理 | https://github.com/ag2ai/ag2/blob/v1.3.4/ag2/network/client/channel.py |
+| `ag2/network/transitions.py`：`TransitionGraph`、`Transition`、`FromSpeaker`、`ContextEquals`、`AgentTarget`、`TerminateTarget` | Workflow 图、发言者条件、Context 条件及目标定义 | https://github.com/ag2ai/ag2/blob/v1.3.4/ag2/network/transitions.py |
+| Network Workflow 使用文档 | Workflow Channel 与 TransitionGraph 的配置和执行模型 | https://github.com/ag2ai/ag2/blob/v1.3.4/website/docs/user-guide/network/workflow.mdx |
+| Feedback Loop 示例 | 官方审核/反馈循环模式参考 | https://github.com/ag2ai/ag2/blob/v1.3.4/website/docs/user-guide/network/pattern_cookbook/feedback_loop.mdx |
+
+### 关键 API 与 Python 异步调用要点
+
+- `Hub.open(...)` 本身是异步操作，调用时使用 `await`。
+- `await hub.register(agent)` 返回注册后的 AgentClient；不能省略 `await`，否则变量拿到的是 coroutine，而不是具有 `agent_id` 的客户端对象。
+- `AgentClient.open(...)` 是异步操作，返回 Channel。
+- `Channel.send(...)` 与 `Channel.close(...)` 是异步操作；`Channel.is_terminal()` 用于检查 Channel 是否处于终止状态。
+- Workflow 图通过 `graph.to_dict()` 放入 `knobs={"graph": ...}`，并在打开 Workflow Channel 时指定参与者。
+
+### 用户运行验证记录
+
+- [x] 用户在本地 AG2 1.3.4 环境运行 `main_review_workflow.py`，成功注册 WorkflowStarter、Writer、Reviewer 三个 Agent。
+- [x] 成功获得三个 AgentClient 的 `agent_id`。
+- [x] 成功创建 Workflow Channel，输出 `ChannelState.ACTIVE`。
+- [x] 程序正常退出，退出代码为 0；用户确认已提交修正后的代码。
+- [x] 本轮定位并修复了 `Hub.register()` 调用遗漏 `await` 的问题。
+
+**验证边界：** 本次入口在创建 Channel 后主动关闭它，仅完成初始化检查。尚未执行 `Channel.send()`，因此不能据此确认 Agent 消息处理、ChannelInject、Context 更新、条件转移或返工闭环成功。
+
+**下一步：** 研究并实现安全的 Workflow 执行等待/终止检测，再发送真实任务，依次验证 Writer → Reviewer、REJECTED 返工和 APPROVED 终止。
