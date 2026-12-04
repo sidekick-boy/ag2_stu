@@ -139,3 +139,35 @@
 **验证边界：** 本次入口在创建 Channel 后主动关闭它，仅完成初始化检查。尚未执行 `Channel.send()`，因此不能据此确认 Agent 消息处理、ChannelInject、Context 更新、条件转移或返工闭环成功。
 
 **下一步：** 研究并实现安全的 Workflow 执行等待/终止检测，再发送真实任务，依次验证 Writer → Reviewer、REJECTED 返工和 APPROVED 终止。
+
+## 阶段：AG2 1.3.4 Network Workflow 首次真实执行（2026-12-04）
+
+### 本次执行涉及的官方资料
+
+| 文件 / API | 本次学习用途 | 官方 v1.3.4 链接 |
+|---|---|---|
+| `ag2/network/client/channel.py`：`Channel.send()` | 向 Workflow Channel 发送实际任务消息 | https://github.com/ag2ai/ag2/blob/v1.3.4/ag2/network/client/channel.py |
+| `ag2/network/client/channel.py`：Channel 事件与生命周期 | 结合 Channel 结束事件观察 Workflow 终止 | https://github.com/ag2ai/ag2/blob/v1.3.4/ag2/network/client/channel.py |
+| `ag2/network/client/agent_client.py`：事件接收相关 API | 在发送任务前准备接收队列并等待终止事件 | https://github.com/ag2ai/ag2/blob/v1.3.4/ag2/network/client/agent_client.py |
+| `ag2/network/workflow_helpers.py`：`set_context()` | Reviewer 工具更新共享审核状态 | https://github.com/ag2ai/ag2/blob/v1.3.4/ag2/network/workflow_helpers.py |
+| Network Workflow 文档 | 对照真实执行中的 Agent 路由与终止行为 | https://github.com/ag2ai/ag2/blob/v1.3.4/website/docs/user-guide/network/workflow.mdx |
+| Feedback Loop 示例 | 后续验证拒绝、返工和再次审核 | https://github.com/ag2ai/ag2/blob/v1.3.4/website/docs/user-guide/network/pattern_cookbook/feedback_loop.mdx |
+
+### 用户运行验证记录
+
+- [x] Workflow Channel 已收到真实的中国象棋数字员工系统需求说明任务。
+- [x] Writer 已实际生成结构化需求说明书。
+- [x] Reviewer 已调用 `submit_review` 并输出 `APPROVED` 审核结论。
+- [x] Workflow 以 `review_approved` 原因正常结束。
+- [x] 用户程序退出代码为 0，WAL 执行记录成功打印。
+- [x] 本次验证确认 APPROVED 成功路径真实运行，不再仅停留于 Hub 注册和 Channel 初始化。
+
+### 尚未验证的边界
+
+- [ ] REJECTED 后是否真实返回 Writer。
+- [ ] Writer 返工后是否再次进入 Reviewer。
+- [ ] 多轮审核时是否正确重置旧的 `review_status` / `review_feedback`。
+- [ ] 返工次数限制与 `max_turns` 是否按预期协同。
+- [ ] 是否已将本次本地运行版 `main_review_workflow.py` 提交到 GitHub；当前仓库版本仍是初始化检查版，需用户提交后再核对。
+
+**下一步：** 先同步用户本地已验证的入口代码到仓库，再设计一轮可控的 REJECTED 返工测试。
