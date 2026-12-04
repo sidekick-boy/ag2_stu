@@ -10,6 +10,8 @@ from ag2.network import Hub
 
 import asyncio
 
+from ag2.network import (EV_CHANNEL_CLOSED, EV_TEXT, EV_PACKET)
+
 
 async def main():
     # 1. 初始化模型配置
@@ -58,7 +60,51 @@ async def main():
 
         # 本步骤只验证注册和 Channel 创建。
         # 暂时不发送任务，下一步再启动实际协作。
-        await channel.close(reason="setup_check")
+        # await channel.close(reason="setup_check")
+
+        # 8.创建事件接收队列，避免遗漏快速返回事件
+        starter.ensure_channel_inbox(channel.channel_id)
+
+        # 9. 启动workflow，发送真实任务
+        print("\n 开始执行workflow.....")
+
+        await channel.send(
+            """
+            请编写一份中国象棋数字员工系统的需求说明。
+
+            要求：
+            1. 说明系统的核心功能。
+            2. 说明主要功能模块。
+            3. 说明用户如何进行棋盘操作。
+            4. 内容完整、结构清晰，可以作为项目开发依据。
+            """
+        )
+
+        print("任务发送成功，等待 Workflow 执行结束...")
+
+        # 10. 等待workflow关闭事件
+        close_event = await starter.wait_for_channel_event(channel_id=channel.channel_id, predicate=lambda
+            event: event.event_type == EV_CHANNEL_CLOSED, timeout=360)
+
+        print("\nworkflow 已结束")
+        print("结束原因:", close_event.event_data.get("reason"))
+
+        # 11. 读取 Workflow 完整执行记录
+        print("\n========== Workflow 执行记录 ==========")
+
+        for event in await hub.read_wal(channel.channel_id):
+
+            if event.event_type == EV_TEXT:
+                print("\n[消息]")
+                print(event.event_data.get("text", ""))
+
+            elif event.event_type == EV_PACKET:
+                body = event.event_data.get("body", "")
+                if body:
+                    print("\n[Agent 执行结果]")
+                    print(body)
+
+        print("\n========== Workflow 执行完毕 ==========")
 
     finally:
         await hub.close()
